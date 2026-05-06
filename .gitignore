@@ -1,0 +1,13 @@
+# sysdiagnose 原始数据（太大，不提交）
+sysdiagnose_*/
+*.tar.gz
+
+# 解析产物
+devicetree.json
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc

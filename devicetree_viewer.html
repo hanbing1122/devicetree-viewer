@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IODeviceTree Viewer - iPhone 18,2</title>
+<style>
+:root {
+  --bg: #1a1a2e;
+  --surface: #16213e;
+  --surface2: #0f3460;
+  --text: #e0e0e0;
+  --text2: #a0a0b0;
+  --accent: #e94560;
+  --accent2: #0f9b8e;
+  --border: #2a2a4a;
+  --hover: #1f3060;
+  --selected: #1a3a5c;
+  --gold: #f0c060;
+  --hex: #7ec8e3;
+  --string: #c3e88d;
+  --tree-line: #3a3a5a;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, 'SF Mono', 'Menlo', monospace;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+
+/* ── Header ── */
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex; align-items: center; gap: 12px;
+  flex-shrink: 0;
+}
+.header h1 { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.header .stats { font-size: 11px; color: var(--text2); }
+.search-box {
+  flex: 1; max-width: 400px;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text); padding: 6px 10px;
+  font-family: inherit; font-size: 12px; border-radius: 4px;
+  outline: none;
+}
+.search-box:focus { border-color: var(--accent2); }
+.search-box::placeholder { color: #555; }
+.btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); padding: 5px 10px; font-size: 11px;
+  cursor: pointer; border-radius: 4px; font-family: inherit;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--hover); }
+.btn.active { background: var(--accent); border-color: var(--accent); }
+.file-input { display: none; }
+
+/* ── Main Layout ── */
+.main {
+  display: flex; flex: 1; overflow: hidden;
+}
+
+/* ── Tree Panel ── */
+.tree-panel {
+  width: 45%; min-width: 300px;
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.tree-header {
+  padding: 6px 12px; font-size: 11px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+  flex-shrink: 0;
+}
+.tree-container {
+  flex: 1; overflow: auto;
+  padding: 4px 0;
+}
+.tree-container::-webkit-scrollbar { width: 6px; }
+.tree-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── Tree Nodes ── */
+.tree-node { user-select: none; }
+.node-row {
+  display: flex; align-items: center;
+  padding: 2px 8px; cursor: pointer; font-size: 12px;
+  line-height: 1.6; white-space: nowrap;
+  border-left: 2px solid transparent;
+}
+.node-row:hover { background: var(--hover); }
+.node-row.selected { background: var(--selected); border-left-color: var(--accent2); }
+.node-row.search-hit { background: #3a2a10; }
+.node-row.search-hit.selected { border-left-color: var(--gold); }
+.node-row .toggle {
+  width: 16px; height: 16px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 8px; color: var(--text2); cursor: pointer;
+  transition: transform 0.15s;
+}
+.node-row .toggle.expanded { transform: rotate(90deg); }
+.node-row .toggle.empty { visibility: hidden; }
+.node-row .icon { margin-right: 4px; font-size: 11px; flex-shrink: 0; }
+.node-row .name {
+  color: var(--accent2); font-weight: 500; flex-shrink: 0;
+}
+.node-row .class-info {
+  color: var(--text2); font-size: 10px; margin-left: 6px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.node-row .prop-count {
+  margin-left: auto; font-size: 10px; color: #555;
+  flex-shrink: 0; padding-left: 8px;
+}
+.node-children { display: block; }
+.node-children.collapsed { display: none; }
+
+/* ── Property Panel ── */
+.prop-panel {
+  flex: 1; display: flex; flex-direction: column;
+  overflow: hidden; min-width: 0;
+}
+.prop-header {
+  padding: 6px 12px; font-size: 11px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.prop-container {
+  flex: 1; overflow: auto; padding: 8px 12px;
+}
+.prop-container::-webkit-scrollbar { width: 6px; }
+.prop-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.prop-row {
+  padding: 3px 0; border-bottom: 1px solid var(--border);
+  font-size: 12px; display: flex; gap: 8px;
+}
+.prop-row:hover { background: var(--hover); }
+.prop-key {
+  color: var(--accent2); flex-shrink: 0;
+  min-width: 180px; max-width: 300px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.prop-val {
+  color: var(--text); word-break: break-all;
+  flex: 1; font-size: 11px;
+}
+.prop-val.hex { color: var(--hex); }
+.prop-val.string { color: var(--string); }
+.prop-val.number { color: var(--gold); }
+.prop-val.large { max-height: 60px; overflow: hidden; cursor: pointer; }
+.prop-val.large.expanded { max-height: none; }
+
+.no-selection {
+  color: var(--text2); text-align: center;
+  padding-top: 60px; font-size: 13px;
+}
+.search-result-highlight { background: #5a4a00; }
+
+/* ── Search Results Bar ── */
+.search-results {
+  font-size: 11px;
+  padding: 0 12px 0 0;
+}
+.search-nav { display: flex; gap: 4px; align-items: center; }
+
+/* ── Loading ── */
+.loading {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.7); display: flex;
+  align-items: center; justify-content: center; z-index: 10;
+  font-size: 18px; color: var(--text2);
+}
+.loading.hidden { display: none; }
+
+/* ── Drop Zone ── */
+.drop-zone {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(233,69,96,0.15); z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  border: 3px dashed var(--accent); margin: 20px; border-radius: 12px;
+  font-size: 24px; color: var(--accent);
+}
+.drop-zone.hidden { display: none; }
+
+/* ── Tooltip ── */
+.node-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 420px;
+  padding: 10px 14px;
+  background: #1e2d3d;
+  border: 1px solid #3a5a7a;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+.node-tooltip.visible { opacity: 1; }
+.node-tooltip .tt-name {
+  color: var(--accent2); font-weight: 600; font-size: 13px;
+}
+.node-tooltip .tt-class {
+  color: var(--text2); font-size: 10px; margin-bottom: 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.node-tooltip .tt-desc {
+  color: #d0d0d0; font-size: 12px;
+}
+.node-tooltip .tt-props {
+  color: var(--text2); font-size: 10px; margin-top: 4px;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>IODeviceTree Viewer</h1>
+  <span class="stats" id="stats">拖放 txt 文件加载</span>
+  <input class="search-box" id="search" placeholder="搜索节点/属性... (Enter 跳转)" />
+  <span class="search-results" id="searchInfo"></span>
+  <div class="search-nav">
+    <button class="btn" onclick="prevSearch()" title="上一个">▲</button>
+    <button class="btn" onclick="nextSearch()" title="下一个">▼</button>
+    <button class="btn" onclick="expandAll()" title="展开全部">⊞</button>
+    <button class="btn" onclick="collapseAll()" title="折叠全部">⊟</button>
+  </div>
+  <button class="btn" onclick="document.getElementById('fileInput').click()">📂 打开文件</button>
+  <button class="btn" onclick="exportJSON()">⬇ 导出 JSON</button>
+  <input type="file" id="fileInput" class="file-input" accept=".txt,.json" onchange="loadFile(event)" />
+</div>
+
+<div class="main">
+  <div class="tree-panel">
+    <div class="tree-header">
+      <span>🌲 设备树</span>
+      <span id="treeStats"></span>
+    </div>
+    <div class="tree-container" id="tree"></div>
+  </div>
+  <div class="prop-panel">
+    <div class="prop-header">
+      <span id="propTitle">选择节点查看属性</span>
+      <span id="propCount"></span>
+    </div>
+    <div class="prop-container" id="props">
+      <div class="no-selection">← 点击左侧节点查看属性详情</div>
+    </div>
+  </div>
+</div>
+
+<div class="loading hidden" id="loading">⏳ 解析中...</div>
+<div class="drop-zone hidden" id="dropZone">📥 拖放 IODeviceTree.txt 文件到这里</div>
+
+<script>
+// ── Global State ──
+let deviceTree = null;
+let selectedNode = null;
+let searchHits = [];
+let searchIdx = -1;
+let nodeMap = new Map(); // path → node reference
+let allNodes = []; // flat list for search
+
+// ── Parser ──
+function parseDeviceTree(text) {
+  const lines = text.split('\n');
+  const root = { name: 'Root', class: '', properties: {}, children: [] };
+  const stack = [{ indent: -1, node: root }];
+  let currentProps = null;
+  let multiLineKey = null;
+  let multiLineVal = '';
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const stripped = raw.replace(/\r$/, '');
+    if (!stripped.trim()) continue;
+
+    const normalized = stripped.replace(/\|/g, ' ');
+    const indent = normalized.length - normalized.trimStart().length;
+
+    // Node start: +-o Name <class...> (may have | tree markers)
+    const nodeMatch = stripped.match(/^[\s\|]*\+-o\s+(\S+)\s+<(.+)>/);
+    if (nodeMatch) {
+      if (currentProps && stack[stack.length - 1].node) {
+        mergeProps(stack[stack.length - 1].node.properties, currentProps);
+        currentProps = null;
+      }
+
+      const name = nodeMatch[1];
+      const classInfo = nodeMatch[2];
+
+      const node = { name, class: classInfo, properties: {}, children: [] };
+
+      // Pop stack to find correct parent
+      while (stack.length > 1 && stack[stack.length - 1].indent >= indent) {
+        stack.pop();
+      }
+
+      stack[stack.length - 1].node.children.push(node);
+      stack.push({ indent, node });
+      continue;
+    }
+
+    // Property block
+    const parentNode = stack[stack.length - 1]?.node;
+    if (!parentNode) continue;
+
+    // Check for brace start (handle multiple | tree markers)
+    const braceMatch = stripped.match(/^[\s\|]*\{/);
+    if (braceMatch && !stripped.includes('}')) {
+      currentProps = {};
+      multiLineKey = null;
+      continue;
+    }
+
+    // Check for brace end (handle multiple | tree markers)
+    if (stripped.match(/^[\s\|]*\}/)) {
+      if (currentProps) {
+        mergeProps(parentNode.properties, currentProps);
+        currentProps = null;
+      }
+      continue;
+    }
+
+    // Parse property line
+    if (currentProps !== null) {
+      // Strip leading | markers
+      let content = stripped.replace(/^[\s\|]+/, '');
+
+      if (multiLineKey) {
+        multiLineVal += content;
+        // Check if value is complete (balanced braces/angle brackets)
+        if (isBalanced(multiLineVal)) {
+          currentProps[multiLineKey] = multiLineVal.trim();
+          multiLineKey = null;
+          multiLineVal = '';
+        }
+        continue;
+      }
+
+      const eqIdx = content.indexOf('=');
+      if (eqIdx > 0) {
+        const key = content.substring(0, eqIdx).trim().replace(/^"|"$/g, '');
+        let val = content.substring(eqIdx + 1).trim();
+
+        // Check if value is complete
+        if (!isBalanced(val)) {
+          multiLineKey = key;
+          multiLineVal = val;
+        } else {
+          currentProps[key] = val;
+        }
+      }
+    }
+  }
+
+  // Final merge
+  if (currentProps && stack[stack.length - 1]?.node) {
+    mergeProps(stack[stack.length - 1].node.properties, currentProps);
+  }
+
+  return root;
+}
+
+function isBalanced(str) {
+  const pairs = { '{': '}', '[': ']', '(': ')', '<': '>' };
+  const stack = [];
+  let inString = false;
+  for (const ch of str) {
+    if (ch === '"' && stack.length === 0) { inString = !inString; continue; }
+    if (inString) continue;
+    if ('{[<('.includes(ch)) stack.push(pairs[ch]);
+    else if ('}]>)'.includes(ch)) {
+      if (stack.length === 0 || stack.pop() !== ch) return false;
+    }
+  }
+  return stack.length === 0;
+}
+
+function mergeProps(target, source) {
+  for (const [k, v] of Object.entries(source)) {
+    target[k] = v;
+  }
+}
+
+// ── Knowledge Base: Apple Silicon Device Tree 通俗解释 ──
+const DT_KNOWLEDGE = {
+  // === 系统级 ===
+  'Root': 'IO Registry 根节点 — 所有设备和驱动的祖先',
+  'device-tree': '设备树根 — Apple Silicon 硬件拓扑的起点，描述 SoC 内部所有组件',
+  'chosen': 'iBoot 传递的启动参数 — 包含安全启动、加密密钥、内存布局等关键配置',
+  'options': 'NVRAM 启动选项 — 存储系统启动参数和调试开关',
+  'aliases': '设备别名表 — 给常用设备起简短别名，方便内核引用',
+  'memory@0': '物理内存描述 — RAM 起始地址和大小',
+  'cpus': 'CPU 集群 — 所有处理器核心的父节点',
+  'defaults': '系统默认配置 — 各种功能开关和平台默认值',
+  'product': '产品标识 — 设备型号、摄像头、触觉反馈等产品功能配置',
+  'machine-timeouts': '看门狗超时配置 — 系统各子系统的超时时间设定',
+
+  // === CPU ===
+  'cpu0@0': '大核 P-Core #0 — 主性能核心，运行前台任务',
+  'cpu1@1': '大核 P-Core #1 — 第 2 个性能核心',
+  'cpu2@2': '大核 P-Core #2 — 通常用于后台计算',
+  'cpu3@3': '大核 P-Core #3 — 最后一个性能核心',
+  'cpu4@100': '小核 E-Core #0 — 能效核心，处理低优先级任务',
+  'cpu5@101': '小核 E-Core #1 — 第二个能效核心，包含 CPU 特性寄存器',
+
+  // === 中断 & 时钟 ===
+  'aic': 'Apple 中断控制器 — 管理所有外设向 CPU 发起的中断请求',
+  'aic-timebase': '中断控制器时基 — AIC 的时间基准',
+
+  // === 电源管理 ===
+  'pmgr': '电源管理器 — 负责 SoC 各模块的上下电和时钟门控',
+  'clpc': '闭环性能控制器 — 根据温度/功耗动态调整 CPU 频率',
+  'ppm': '峰值功率管理 — 限制瞬间功率防止电池电压跌落',
+  'pmgrtools': '电源管理调试工具 — 提供 PMGR 诊断接口',
+  'pmp': '电源管理协处理器 — 独立于 AP 的专用电源控制处理器',
+  'wdt': '看门狗定时器 — 系统卡死时自动重启设备',
+
+  // === 安全 ===
+  'sep': '安全隔区 — Secure Enclave，独立于 AP 的安全处理器，管理 Touch ID/Face ID/密钥',
+  'aes': 'AES 硬件加密引擎 — 硬件加速的 AES 加解密',
+  'xART': '安全隔区反回滚表 — 防止系统降级攻击',
+  'Sandcat': 'Sandcat 安全服务 — SEP 内部的沙箱机制',
+
+  // === 存储 ===
+  'ans': 'Apple NAND 存储控制器 — NVMe 协议的 NAND Flash 控制器',
+  'nvme': 'NVMe 控制器（同 ans）',
+  'sio': '串行 I/O 控制器 — 管理存储设备通信',
+
+  // === 内存 ===
+  'mcc': '内存缓存控制器 — SoC 的 L3 系统缓存管理',
+  'dart': 'IOMMU — 设备和内存之间的地址翻译保护单元，防止 DMA 攻击',
+  'mapper': 'DART Mapper — IOMMU 的一个地址映射通道，每个设备通常有一个独立的 mapper',
+
+  // === 显示 ===
+  'dcp': '显示协处理器 — 独立的显示控制芯片，运行自己的固件',
+  'disp0': '内屏显示控制器 — 控制 iPhone 内置 OLED 面板',
+  'dispext0': '外接显示器控制器 — Stage Manager/镜像输出用',
+  'dcpext0': '外显协处理器 — 外接显示器时的辅助 DCP',
+  'backlight': '背光控制 — OLED 亮度调节',
+  'exbright': '扩展亮度控制 — HDR 高亮度模式管理',
+  'core-brightness': '核心亮度管理 — 自动亮度调节算法',
+
+  // === GPU ===
+  'sgx': 'Apple GPU — 注意：这并非 PowerVR SGX，而是 Apple 自研 GPU，DT 节点沿用了历史名称',
+  'gfx-asc': 'GPU ASC 协处理器 — 管理 GPU 固件加载和电源状态',
+  'gfx': 'GPU（同 sgx）',
+
+  // === 多媒体编解码 ===
+  'ane': 'Apple 神经引擎 — NPU，用于 AI/ML 推理加速',
+  'isp': '图像信号处理器 — 处理摄像头原始数据，降噪/白平衡/HDR',
+  'ave': 'Apple 视频编码器 — 硬件 H.264/H.265 编码',
+  'avd': 'Apple 视频解码器 — 硬件视频解码',
+  'apr': 'Apple ProRes 引擎 — ProRes 编解码硬件加速',
+  'jpeg': 'JPEG 硬件编解码器 — 拍照时的 JPEG 压缩',
+
+  // === 音频 ===
+  'aop': '始终在线处理器 — 低功耗协处理器，管理 Hey Siri/传感器/音频',
+  'admac': '音频 DMA 引擎 — 音频数据在内存和外设间的直接搬运通道',
+  'audio-hp': '耳机音频通道 — 通过 USB-C 的耳机输出',
+  'audio-speaker': '扬声器 — 立体声扬声器输出',
+  'audio-receiver': '听筒 — 通话用顶部扬声器',
+  'lp-mic-device': '低功耗麦克风 — 常开麦克风，用于 Hey Siri',
+  'audio-haptic': '触觉反馈音频通道 — 振动马达的音频驱动',
+
+  // === 连接 ===
+  'apcie': 'PCIe 控制器 — 管理 PCIe 总线（连接 WiFi/基带）',
+  'pci-bridge0': 'PCIe 桥 0 — 通常连接 WiFi/蓝牙芯片',
+  'pci-bridge1': 'PCIe 桥 1 — 通常连接蜂窝基带',
+  'centauri': 'Centauri 芯片 — Apple 自研 WiFi/蓝牙组合芯片',
+  'centauri-control': 'Centauri 控制接口',
+  'centauri-alpha': 'Centauri Alpha 通道 — 可能是 WiFi 2.4GHz',
+  'centauri-beta': 'Centauri Beta 通道 — 可能是 WiFi 5GHz',
+  'baseband': '蜂窝基带 — 4G/5G 移动网络通信',
+  'baseband-pcie': '基带 PCIe 接口 — 基带通过 PCIe 连接 AP',
+  'stockholm': 'UWB 超宽带芯片 — Apple U1/U2，用于 AirTag 定位/隔空投送',
+  'hammerfest': '可能是辅助射频前端芯片',
+  'msg': '消息传递接口 — SoC 内部各处理器间的 IPC 通信',
+
+  // === USB ===
+  'usb-drd': 'USB 双角色控制器 — 既可作为 Host 也可作为 Device',
+  'usb-drd-port-hs': 'USB 2.0 高速接口',
+  'usb-drd-port-ss': 'USB 3.0 超高速接口',
+  'atc': 'Apple Type-C 控制器 — USB-C 接口的物理层管理',
+  'atc-phy': 'Type-C PHY — USB-C 的物理层收发器',
+
+  // === 传感器 ===
+  'als': '环境光传感器 — 自动调节屏幕亮度',
+  'prox': '接近传感器 — 打电话时检测耳朵靠近，自动息屏',
+  'gyro': '陀螺仪 — 检测设备旋转角速度',
+  'accel': '加速度计 — 检测设备方向/步数',
+  'compass': '电子罗盘 — 地磁传感器，方向指示',
+  'compass_1': '辅助罗盘',
+  'hgaccel': '高 G 值加速度计 — 检测车祸等极端加速度',
+  'pressure': '气压计 — 测量海拔/爬楼层数',
+  'smctempsensor0': 'SMC 温度传感器',
+  'grimaldi': 'Grimaldi 传感器 — 可能是 TOF/深度传感器接口',
+
+  // === 触控 & 输入 ===
+  'mtp': '多点触控处理器 — 管理触摸屏输入',
+  'multi-touch': '多点触控数字转换器',
+  'nova': 'Nova 触控 — 电容触控传感',
+  'buttons': '物理按键 — 音量键/电源键/Action Button',
+  'haptics-support-interface': '触觉引擎接口 — Taptic Engine 驱动',
+
+  // === 安全外设 ===
+  'pearl': 'Pearl 珍珠 — Face ID 红外摄像头',
+  'pearl-sep': 'Face ID 安全通道 — 面容数据直接发送到 SEP 处理',
+
+  // === 调试 & 诊断 ===
+  'uart0': '串口 0 — 内核调试控制台',
+  'debug-console': '调试控制台 — 开发用的串口输出',
+  'i2c2': 'I2C 总线 2 — 连接音频 Codec',
+  'i2c3': 'I2C 总线 3 — 连接显示屏 EEPROM 等',
+  'spmi': '系统电源管理接口 — 连接 PMU/充电芯片的 MIPI 总线',
+  'gpio': '通用 IO 引脚 — 控制各种开关量信号',
+  'gpio-canary': 'GPIO 金丝雀 — 用于检测异常 GPIO 访问',
+
+  // === 协处理器 ===
+  'exclave': 'Exclave 隔离执行环境 — 安全的硬件虚拟化沙箱',
+  'smc': '系统管理控制器 — iPhone 的 SMC，管理充电/温度/电池',
+  'smc-pmu': '电源管理单元 — 管理各路电源轨',
+  'smc-charger': '充电控制器 — 管理有线充电',
+  'smc-ext-charger': '无线充电控制器 — MagSafe 充电管理',
+
+  // === 其他 ===
+  'soc-misc': 'SoC 杂项寄存器 — 芯片 ID、版本等杂散配置',
+  'error-handler': '错误处理器 — 捕获和记录硬件错误',
+  'fabric': 'SoC 内部互联总线 Fabric — 各 IP 核之间的数据传输通道',
+  'iop': 'I/O 协处理器 — 一些外设有独立的小型协处理器',
+  'nub': '接口适配层 — IOP 与主系统之间的通信代理',
+  'manifest-properties': 'iBoot Manifest 属性 — 描述启动对象的元数据',
+  'iboot-syscfg': 'iBoot 系统配置 — 启动时硬件初始化参数',
+  'filesystems': '文件系统配置 — 启动后挂载的分区列表',
+  'fstab': '文件系统表 — 定义各分区的挂载方式',
+  'exclaves-test': 'Exclave 测试节点 — HelloDrivers 驱动加载验证',
+  'device-supports-gf2': 'Group Frame 2 支持标记 — 新架构 GPU 的帧管理功能',
+};
+
+// 模糊匹配：如果节点名包含这些模式，添加解释
+const DT_PATTERNS = [
+  [/^cpu\d+@/,     'CPU 核心'],
+  [/^dart-/,        'IOMMU — 设备和内存间的地址保护单元'],
+  [/^mapper-/,      'IOMMU 地址映射通道'],
+  [/^admac-/,       '音频 DMA 通道'],
+  [/^atc-/,         'Apple Type-C (USB-C) 相关'],
+  [/^dcp\d*-/,      'DCP 显示协处理器接口'],
+  [/^disp\d*-/,     '显示控制器接口'],
+  [/^dcpext/,       '外接显示器控制器'],
+  [/^apcie\d*-/,    'PCIe 控制器'],
+  [/^pci-bridge/,   'PCIe 桥接器'],
+  [/^sart-/,        '安全地址重定向表 (SART)'],
+  [/^smbox/,        '共享邮箱 — 处理器间通信'],
+  [/^aop-/,         '始终在线处理器外设'],
+  [/^sep-/,         '安全隔区外设'],
+  [/^nub-/,         '外设抽象层/代理'],
+  [/^iop-/,         'I/O 协处理器'],
+  [/^smc-/,         '系统管理控制器'],
+  [/^audio-/,       '音频子系统'],
+  [/^exclave-/,     'Exclave 隔离环境'],
+  [/^pmu-/,         '电源管理单元'],
+  [/^spmi\d*-/,     'MIPI SPMI 电源管理总线'],
+  [/^i2c\d+/,       'I2C 总线'],
+  [/^uart\d*/,      'UART 串口'],
+  [/^pram@/,        'PRAM 保留内存区域'],
+  [/^vram@/,        'VRAM 视频内存区域'],
+  [/^port-/,        '外接端口'],
+  [/^usb-/,         'USB 控制器'],
+];
+
+function getNodeDescription(node) {
+  // 精确匹配
+  if (DT_KNOWLEDGE[node.name]) return DT_KNOWLEDGE[node.name];
+  // 模糊匹配
+  for (const [pattern, desc] of DT_PATTERNS) {
+    if (pattern.test(node.name)) return desc + (desc.endsWith('控制') || desc.endsWith('管理') || desc.endsWith('接口') ? '' : '');
+  }
+  // 含有 @ 地址后缀的可能是硬件寄存器节点
+  if (/@[0-9A-Fa-f]/.test(node.name)) {
+    const base = node.name.split('@')[0];
+    if (DT_KNOWLEDGE[base]) return DT_KNOWLEDGE[base] + '（带地址的实例）';
+    return '硬件设备实例 — @ 后为物理地址';
+  }
+  return null;
+}
+
+// 常见属性解释
+const PROP_KNOWLEDGE = {
+  'AAPL,phandle': 'Apple 设备树句柄 — 用于节点间相互引用的唯一 ID',
+  'compatible': '设备兼容性字符串 — 内核用它匹配对应的驱动程序',
+  'name': '设备名称 — ASCII 编码的设备标识符',
+  'model': '设备型号 — 人类可读的设备型号名',
+  'reg': '寄存器地址段 — 设备物理内存映射的起始地址和大小',
+  'clock-frequency': '时钟频率 — 该设备的工作时钟频率（Hz）',
+  'serial-number': '序列号 — 设备出厂唯一编号',
+  'IOPlatformUUID': '平台 UUID — iOS 系统级唯一标识符',
+  'device_type': '设备类型 — 告诉内核这是一个什么类型的设备',
+  'status': '设备状态 — okay/disabled/fail 等',
+  'interrupts': '中断号 — 设备连接的中断线编号',
+  'interrupt-parent': '中断父节点 — 中断路由到的上级控制器',
+  'phandle': '设备树句柄 — 跨节点引用指针',
+  'pci-id': 'PCI 设备 ID — 用于识别 PCI 设备',
+  'vendor-id': '供应商 ID — PCI 厂商代码',
+  'ranges': '地址范围转换表 — 子总线地址到父总线地址的映射',
+  'dma-ranges': 'DMA 地址范围 — 设备 DMA 可访问的内存区域',
+};
+
+// ── Tooltip ──
+let tooltipEl = null;
+let tooltipTimer = null;
+
+function showTooltip(e, node) {
+  if (!tooltipEl) {
+    tooltipEl = document.createElement('div');
+    tooltipEl.className = 'node-tooltip';
+    document.body.appendChild(tooltipEl);
+  }
+  const desc = getNodeDescription(node);
+  const propCount = Object.keys(node.properties).length;
+  const childCount = node.children.length;
+  const shortClass = node.class.replace(/.*::/, '').substring(0, 80);
+
+  let html = `<div class="tt-name">${node.name}</div>`;
+  html += `<div class="tt-class">&lt;${escapeHtml(shortClass)}&gt;</div>`;
+  if (desc) html += `<div class="tt-desc">${desc}</div>`;
+  html += `<div class="tt-props">${propCount} 属性 · ${childCount} 子节点</div>`;
+
+  tooltipEl.innerHTML = html;
+  tooltipEl.classList.add('visible');
+
+  // 定位 tooltip
+  const rect = e.target.getBoundingClientRect();
+  let left = rect.right + 10;
+  let top = rect.top;
+  if (left + 420 > window.innerWidth) left = rect.left - 430;
+  if (top + 120 > window.innerHeight) top = window.innerHeight - 130;
+  if (top < 0) top = 5;
+  tooltipEl.style.left = left + 'px';
+  tooltipEl.style.top = top + 'px';
+}
+
+function hideTooltip() {
+  if (tooltipEl) tooltipEl.classList.remove('visible');
+}
+
+// ── Render ──
+function buildNodeMap(node, path = '') {
+  const p = path ? path + '/' + node.name : node.name;
+  nodeMap.set(p, node);
+  node._path = p;
+  allNodes.push(node);
+  for (const child of node.children) {
+    buildNodeMap(child, p);
+  }
+}
+
+function renderTree(root) {
+  const container = document.getElementById('tree');
+  container.innerHTML = '';
+  nodeMap.clear();
+  allNodes = [];
+  buildNodeMap(root);
+  renderNode(container, root, 0);
+  updateStats();
+}
+
+function renderNode(parentEl, node, depth) {
+  const div = document.createElement('div');
+  div.className = 'tree-node';
+  div.dataset.path = node._path;
+
+  const row = document.createElement('div');
+  row.className = 'node-row';
+  row.style.paddingLeft = (8 + depth * 16) + 'px';
+  row.dataset.path = node._path;
+
+  // Toggle
+  const toggle = document.createElement('span');
+  toggle.className = 'toggle';
+  if (node.children.length > 0) {
+    toggle.textContent = '▶';
+    toggle.classList.add('expanded');
+    toggle.onclick = (e) => {
+      e.stopPropagation();
+      const collapsed = toggle.classList.toggle('expanded');
+      childrenEl.classList.toggle('collapsed', !collapsed);
+    };
+  } else {
+    toggle.classList.add('empty');
+  }
+  row.appendChild(toggle);
+
+  // Icon
+  const icon = document.createElement('span');
+  icon.className = 'icon';
+  if (node.name === 'Root') icon.textContent = '🏠';
+  else if (node.name === 'device-tree') icon.textContent = '🌳';
+  else if (node.class.includes('IOService')) icon.textContent = '⚙️';
+  else if (node.class.includes('IOPlatform')) icon.textContent = '💻';
+  else icon.textContent = '📦';
+  row.appendChild(icon);
+
+  // Name
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'name';
+  nameSpan.textContent = node.name;
+  row.appendChild(nameSpan);
+
+  // Class info
+  const classSpan = document.createElement('span');
+  classSpan.className = 'class-info';
+  const shortClass = node.class.replace(/.*::/, '').substring(0, 60);
+  classSpan.textContent = ' <' + shortClass + '>';
+  row.appendChild(classSpan);
+
+  // Property count
+  const propKeys = Object.keys(node.properties).length;
+  if (propKeys > 0) {
+    const countSpan = document.createElement('span');
+    countSpan.className = 'prop-count';
+    countSpan.textContent = propKeys + ' props';
+    row.appendChild(countSpan);
+  }
+
+  // Click handler
+  row.onclick = () => selectNode(node, row);
+  row.addEventListener('mouseenter', (e) => showTooltip(e, node));
+  row.addEventListener('mouseleave', hideTooltip);
+  row.addEventListener('mousemove', (e) => {
+    if (tooltipEl?.classList.contains('visible')) {
+      const rect = e.target.getBoundingClientRect();
+      let left = rect.right + 10;
+      let top = rect.top;
+      if (left + 420 > window.innerWidth) left = rect.left - 430;
+      if (top + 120 > window.innerHeight) top = window.innerHeight - 130;
+      if (top < 0) top = 5;
+      tooltipEl.style.left = left + 'px';
+      tooltipEl.style.top = top + 'px';
+    }
+  });
+
+  div.appendChild(row);
+
+  // Children
+  const childrenEl = document.createElement('div');
+  childrenEl.className = 'node-children';
+  for (const child of node.children) {
+    renderNode(childrenEl, child, depth + 1);
+  }
+  div.appendChild(childrenEl);
+
+  // Attach to parent
+  parentEl._lastDiv = div;
+  parentEl.appendChild(div);
+
+  return { div, childrenEl };
+}
+
+function selectNode(node, rowEl) {
+  // Update selection
+  document.querySelectorAll('.node-row.selected').forEach(r => r.classList.remove('selected'));
+  if (rowEl) rowEl.classList.add('selected');
+  selectedNode = node;
+
+  // Render properties
+  renderProperties(node);
+
+  // Update header with description
+  const desc = getNodeDescription(node);
+  const titleEl = document.getElementById('propTitle');
+  titleEl.innerHTML = '📋 ' + node.name + (desc ? ' <span style="color:#888;font-size:11px;font-weight:400">— ' + desc + '</span>' : '');
+  document.getElementById('propCount').textContent = Object.keys(node.properties).length + ' 个属性';
+}
+
+function classifyValue(val) {
+  if (/^<[\da-fA-F\s]+>$/.test(val)) return 'hex';
+  if (/^".*"$/.test(val)) return 'string';
+  if (/^\d+$/.test(val)) return 'number';
+  if (/^Yes$|^No$|^True$|^False$/.test(val)) return 'number';
+  if (val.startsWith('{') || val.startsWith('[')) return 'hex'; // structured data
+  return '';
+}
+
+function formatValue(val) {
+  if (val.length > 200) {
+    const cls = classifyValue(val);
+    return `<span class="prop-val ${cls} large" onclick="this.classList.toggle('expanded')">${escapeHtml(val)}</span>`;
+  }
+  const cls = classifyValue(val);
+  return `<span class="prop-val ${cls}">${escapeHtml(val)}</span>`;
+}
+
+function renderProperties(node) {
+  const container = document.getElementById('props');
+  const entries = Object.entries(node.properties);
+
+  if (entries.length === 0) {
+    container.innerHTML = '<div class="no-selection">该节点无属性</div>';
+    return;
+  }
+
+  // Sort: interesting keys first
+  const priority = ['name', 'compatible', 'model', 'AAPL,phandle', 'clock-frequency',
+    'serial-number', 'IOPlatformUUID', 'device_type', 'status', 'reg', 'interrupts'];
+  entries.sort((a, b) => {
+    const ai = priority.indexOf(a[0]);
+    const bi = priority.indexOf(b[0]);
+    if (ai >= 0 && bi >= 0) return ai - bi;
+    if (ai >= 0) return -1;
+    if (bi >= 0) return 1;
+    return a[0].localeCompare(b[0]);
+  });
+
+  let html = '';
+  for (const [key, val] of entries) {
+    const propDesc = PROP_KNOWLEDGE[key] || '';
+    const keyTitle = propDesc ? `${key} — ${propDesc}` : key;
+    html += `<div class="prop-row">
+      <span class="prop-key" title="${escapeHtml(keyTitle)}">${escapeHtml(key)}${propDesc ? ' <small style="color:#666;font-size:10px">' + escapeHtml(propDesc) + '</small>' : ''}</span>
+      ${formatValue(val)}
+    </div>`;
+  }
+  container.innerHTML = html;
+}
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ── Search ──
+function doSearch() {
+  const query = document.getElementById('search').value.toLowerCase().trim();
+  searchHits = [];
+  searchIdx = -1;
+
+  // Clear previous highlights
+  document.querySelectorAll('.node-row.search-hit').forEach(r => r.classList.remove('search-hit'));
+
+  if (!query || !deviceTree) {
+    document.getElementById('searchInfo').textContent = '';
+    return;
+  }
+
+  for (const node of allNodes) {
+    const haystack = node._path.toLowerCase() + ' ' +
+      Object.keys(node.properties).join(' ').toLowerCase() + ' ' +
+      Object.values(node.properties).join(' ').toLowerCase();
+    if (haystack.includes(query)) {
+      searchHits.push(node);
+    }
+  }
+
+  document.getElementById('searchInfo').textContent =
+    `找到 ${searchHits.length} 个匹配`;
+
+  if (searchHits.length > 0) {
+    // Highlight all in view
+    searchHits.forEach(n => {
+      const row = document.querySelector(`.node-row[data-path="${CSS.escape(n._path)}"]`);
+      if (row) row.classList.add('search-hit');
+    });
+    searchIdx = 0;
+    jumpToSearchHit(0);
+  }
+}
+
+function jumpToSearchHit(idx) {
+  if (searchHits.length === 0) return;
+  searchIdx = ((idx % searchHits.length) + searchHits.length) % searchHits.length;
+
+  const node = searchHits[searchIdx];
+  document.getElementById('searchInfo').textContent =
+    `${searchIdx + 1}/${searchHits.length} 个匹配`;
+
+  // Expand all ancestors
+  let n = node;
+  while (n._path) {
+    const parts = n._path.split('/');
+    parts.pop();
+    const parentPath = parts.join('/');
+    if (parentPath && nodeMap.has(parentPath)) {
+      const parentNode = nodeMap.get(parentPath);
+      const parentRow = document.querySelector(`.node-row[data-path="${CSS.escape(parentPath)}"]`);
+      if (parentRow) {
+        const toggle = parentRow.querySelector('.toggle');
+        if (toggle && !toggle.classList.contains('expanded')) {
+          toggle.classList.add('expanded');
+          const childrenEl = parentRow.parentElement.querySelector('.node-children');
+          if (childrenEl) childrenEl.classList.remove('collapsed');
+        }
+      }
+    }
+    n = parentPath ? nodeMap.get(parentPath) : null;
+    if (!n) break;
+  }
+
+  // Scroll to node
+  const row = document.querySelector(`.node-row[data-path="${CSS.escape(node._path)}"]`);
+  if (row) {
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    selectNode(node, row);
+  }
+}
+
+function prevSearch() { jumpToSearchHit(searchIdx - 1); }
+function nextSearch() { jumpToSearchHit(searchIdx + 1); }
+
+document.getElementById('search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (searchHits.length === 0) doSearch();
+    else if (e.shiftKey) prevSearch();
+    else nextSearch();
+  }
+});
+document.getElementById('search').addEventListener('input', () => {
+  if (document.getElementById('search').value.length === 0) {
+    document.querySelectorAll('.node-row.search-hit').forEach(r => r.classList.remove('search-hit'));
+    searchHits = [];
+    document.getElementById('searchInfo').textContent = '';
+  }
+});
+
+// ── Expand/Collapse All ──
+function expandAll() {
+  document.querySelectorAll('.toggle').forEach(t => {
+    if (!t.classList.contains('empty')) t.classList.add('expanded');
+  });
+  document.querySelectorAll('.node-children').forEach(c => c.classList.remove('collapsed'));
+  updateStats();
+}
+
+function collapseAll() {
+  document.querySelectorAll('.toggle').forEach(t => {
+    if (!t.classList.contains('empty')) t.classList.remove('expanded');
+  });
+  document.querySelectorAll('.node-children').forEach(c => c.classList.add('collapsed'));
+  // Keep root level visible
+  const tree = document.getElementById('tree');
+  if (tree.firstChild) {
+    const rootChildren = tree.firstChild.querySelector('.node-children');
+    if (rootChildren) rootChildren.classList.remove('collapsed');
+    const rootToggle = tree.firstChild.querySelector('.toggle');
+    if (rootToggle) rootToggle.classList.add('expanded');
+  }
+  updateStats();
+}
+
+function updateStats() {
+  const totalNodes = allNodes.length;
+  const totalProps = allNodes.reduce((s, n) => s + Object.keys(n.properties).length, 0);
+  document.getElementById('treeStats').textContent = `${totalNodes} 节点 · ${totalProps} 属性`;
+  document.getElementById('stats').textContent = `${totalNodes} nodes · ${totalProps} props`;
+}
+
+// ── File Loading ──
+function loadFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  const isJSON = file.name.endsWith('.json');
+
+  document.getElementById('loading').classList.remove('hidden');
+  reader.onload = function(e) {
+    try {
+      const text = e.target.result;
+      if (isJSON) {
+        deviceTree = JSON.parse(text);
+      } else {
+        deviceTree = parseDeviceTree(text);
+      }
+      renderTree(deviceTree);
+
+      // Auto-select device-tree node
+      if (deviceTree.children.length > 0) {
+        const dt = deviceTree.children[0];
+        setTimeout(() => {
+          const row = document.querySelector(`.node-row[data-path="${CSS.escape(dt._path)}"]`);
+          if (row) selectNode(dt, row);
+        }, 50);
+      }
+    } catch (err) {
+      alert('解析失败: ' + err.message);
+      console.error(err);
+    }
+    document.getElementById('loading').classList.add('hidden');
+  };
+  reader.readAsText(file);
+}
+
+function exportJSON() {
+  if (!deviceTree) return alert('请先加载文件');
+  const json = JSON.stringify(deviceTree, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'devicetree.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Drag & Drop ──
+const dropZone = document.getElementById('dropZone');
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('hidden');
+});
+document.addEventListener('dragleave', (e) => {
+  if (e.target === document) dropZone.classList.add('hidden');
+});
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('hidden');
+  const file = e.dataTransfer.files[0];
+  if (file) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById('fileInput').files = dt.files;
+    loadFile({ target: { files: dt.files } });
+  }
+});
+
+// ── Keyboard Shortcuts ──
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'f' && e.metaKey) {
+    e.preventDefault();
+    document.getElementById('search').focus();
+  }
+});
+</script>
+</body>
+</html>
